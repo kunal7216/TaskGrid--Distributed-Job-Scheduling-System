@@ -1,635 +1,303 @@
-## TaskGrid — Distributed Job Scheduling System
-
+### TaskGrid --Fault-Tolerant Distributed Job Scheduling & Background Processing
 
 <p align="center">
-  <strong>A fault-tolerant distributed job scheduling and background processing engine built with Java 17 and Spring Boot 3.</strong>
+  <strong>Build. Schedule. Execute. Recover.</strong><br/>
+  A distributed job scheduler focused on reliable execution, coordination, and failure recovery.
 </p><p align="center">
-  <img src="https://img.shields.io/badge/Java-17-orange?style=for-the-badge&logo=openjdk" alt="Java 17"/>
-  <img src="https://img.shields.io/badge/Spring%20Boot-3.x-brightgreen?style=for-the-badge&logo=springboot" alt="Spring Boot"/>
-  <img src="https://img.shields.io/badge/PostgreSQL-Database-336791?style=for-the-badge&logo=postgresql" alt="PostgreSQL"/>
-  <img src="https://img.shields.io/badge/Redis-Distributed%20Coordination-red?style=for-the-badge&logo=redis" alt="Redis"/>
-  <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker" alt="Docker"/>
+  <img src="https://img.shields.io/badge/Java-17-orange?logo=openjdk" alt="Java 17"/>
+  <img src="https://img.shields.io/badge/Spring%20Boot-3.x-brightgreen?logo=springboot" alt="Spring Boot 3"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-database-336791?logo=postgresql" alt="PostgreSQL"/>
+  <img src="https://img.shields.io/badge/Redis-coordination-red?logo=redis" alt="Redis"/>
+  <img src="https://img.shields.io/badge/Docker-containerized-2496ED?logo=docker" alt="Docker"/>
+  <img src="https://img.shields.io/badge/License-See%20Repository-lightgrey" alt="License"/>
 </p><p align="center">
-  <a href="#-overview">Overview</a> •
-  <a href="#-features">Features</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-system-design">System Design</a> •
-  <a href="#-testing">Testing</a> •
-  <a href="#-api-reference">API</a> •
-  <a href="#-getting-started">Getting Started</a>
-</p>---
+  <a href="#overview">Overview</a> •
+  <a href="#capabilities">Capabilities</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="#reliability-and-coordination">Reliability</a> •
+  <a href="#testing-and-observability">Testing & Observability</a> •
+  <a href="#api-reference">API</a> •
+  <a href="#getting-started">Getting Started</a>
+</p>Overview
+TaskGrid is a distributed job scheduling and background-processing system built with Java 17 and Spring Boot 3. It is designed to execute asynchronous workloads across multiple worker nodes while addressing the coordination and recovery problems that arise in distributed environments.
 
-📌 Overview
-
-TaskGrid is a distributed job scheduling and background processing system designed to execute asynchronous workloads reliably across multiple worker nodes.
-
-It focuses on the coordination problems that occur when the same workload is processed by multiple application instances:
-
-- Duplicate task execution
-- Worker crashes
+When multiple application instances process work concurrently, a scheduler must account for problems such as:
+- Duplicate execution attempts
+- Worker crashes and missed heartbeats
 - Stale or zombie workers
-- Leader coordination
-- Retry storms
-- Task starvation
-- Persistent failures
+- Scheduler leadership changes
+- Retry storms and repeated failures
+- Starvation of low-priority jobs
 - Orphaned in-flight tasks
-- Concurrent database updates
-- Distributed state consistency
+- Concurrent updates to persistent state
+TaskGrid uses Redis for high-frequency coordination and PostgreSQL for durable application state. Its design combines distributed locks, fencing tokens, leader leases, worker heartbeats, retry policies, and persistent execution history.
 
-TaskGrid combines Redis-based distributed coordination with PostgreSQL persistence to provide a resilient execution model.
-
-The architecture is inspired by concepts found in systems such as Apache Airflow, Celery, and Kubernetes Jobs.
-
----
-
-✨ Features
-
-Capability| Implementation
-🔒 Distributed Mutex| Redis "SETNX" with TTL
-🛡️ Safe Lock Release| Atomic Lua ownership validation
-🚧 Zombie Protection| Monotonic fencing tokens
-👑 Leader Election| Redis TTL-based leader lease
-⚡ Priority Scheduling| Redis Sorted Sets ("ZSET")
-⏳ Starvation Prevention| Dynamic wait-time priority bonus
-🔁 Retry Handling| Exponential backoff + jitter
-☠️ Dead Letter Queue| Persistent "DEAD_LETTER" state
-❤️ Worker Monitoring| TTL-based heartbeat detection
-♻️ Task Recovery| Automatic orphan-task reclamation
-🔐 Concurrency Control| Redis pessimistic + JPA optimistic locking
-📜 Execution History| Append-only execution audit trail
-📊 Observability| Micrometer + Spring Boot Actuator
-🧪 Integration Testing| JUnit 5 + Testcontainers
-🐳 Deployment| Docker + Docker Compose
-📖 API Documentation| Swagger / OpenAPI
-
----
-
-🏗️ Architecture
-
+The project explores distributed-systems concepts commonly found in workflow engines and background-job platforms.
+Capabilities
+Area	Implementation
+Distributed mutex	Redis SET NX with TTL
+Safe lock release	Atomic Lua ownership validation
+Stale-worker protection	Monotonic fencing tokens
+Leader election	Redis TTL-based leader lease
+Priority scheduling	Redis Sorted Sets (ZSET)
+Starvation prevention	Dynamic wait-time priority bonus
+Retry handling	Exponential backoff with jitter
+Dead-letter handling	Persistent DEAD_LETTER state and manual replay
+Worker monitoring	TTL-based heartbeat detection
+Task recovery	Reclamation of orphaned in-flight tasks
+Concurrency control	Redis pessimistic locking and JPA optimistic locking
+Execution history	Append-only execution audit trail
+Observability	Micrometer, Spring Boot Actuator, Prometheus, and Grafana
+Integration testing	JUnit 5 and Testcontainers
+Local deployment	Docker and Docker Compose
+API documentation	Swagger / OpenAPI
+Architecture
+High-level architecture
+```mermaid
 flowchart TB
-
     Client["Clients / Webhooks / Dashboard"]
-    
-    API["TaskGrid API Service"]
-
-    DB[("PostgreSQL")]
-    Redis[("Redis")]
-
+    API["TaskGrid API Service<br/>(Spring Boot)"]
+    DB[("PostgreSQL<br/>Durable State")]
+    Redis[("Redis<br/>Coordination")]
     Leader["Leader Scheduler"]
-
     W1["Worker Node 1"]
     W2["Worker Node 2"]
     WN["Worker Node N"]
-
     Metrics["Micrometer / Actuator"]
     Prom["Prometheus"]
     Grafana["Grafana"]
 
-    Client -->|"POST /api/jobs"| API
-
-    API -->|"Persist Job State"| DB
-    API -->|"Queue / Coordination"| Redis
-
+    Client -->|"Submit job"| API
+    API -->|"Persist job state"| DB
+    API -->|"Queue and coordination data"| Redis
     Redis --> Leader
 
     Leader -->|"Dispatch"| W1
     Leader -->|"Dispatch"| W2
     Leader -->|"Dispatch"| WN
 
-    W1 -->|"Locks / Heartbeats"| Redis
-    W2 -->|"Locks / Heartbeats"| Redis
-    WN -->|"Locks / Heartbeats"| Redis
+    W1 <-->|"Locks and heartbeats"| Redis
+    W2 <-->|"Locks and heartbeats"| Redis
+    WN <-->|"Locks and heartbeats"| Redis
 
-    W1 -->|"State Updates"| DB
-    W2 -->|"State Updates"| DB
-    WN -->|"State Updates"| DB
+    W1 -->|"Execution state"| DB
+    W2 -->|"Execution state"| DB
+    WN -->|"Execution state"| DB
 
     API --> Metrics
     Leader --> Metrics
     W1 --> Metrics
     W2 --> Metrics
     WN --> Metrics
+    Metrics --> Prom --> Grafana
+```
+Execution flow
+1. A client submits a job through the REST API.
+2. The API persists the job definition and its scheduling metadata in PostgreSQL.
+3. Redis stores coordination data used by the scheduler and workers.
+4. The active leader evaluates eligible jobs and dispatches work to worker nodes.
+5. A worker acquires the job's distributed lock before execution.
+6. The worker records execution state and outcome in PostgreSQL.
+7. Failed jobs follow the configured retry policy; jobs that exhaust their retries enter the dead-letter state.
+8. Worker heartbeats and application metrics support failure detection and operational visibility.
+Data responsibilities
+PostgreSQL — durable source of application state
 
-    Metrics --> Prom
-    Prom --> Grafana
+The database stores job definitions and execution records, including:
+- Job definition, current state, priority, and scheduling metadata
+- Retry configuration and fencing-token information
+- Execution attempt number, start and end times, duration, and result
+- Error details and stack traces
+- Job dependency relationships
+Redis — distributed coordination
 
-Data Responsibilities
-
-PostgreSQL — Source of Truth
-
-PostgreSQL stores durable application state:
-
-jobs
-├── Job definition
-├── Current state
-├── Retry configuration
-├── Priority
-├── Fencing token
-└── Scheduling metadata
-
-job_executions
-├── Attempt number
-├── Start / end time
-├── Duration
-├── Result
-├── Error
-└── Stack trace
-
-job_dependencies
-└── DAG dependency relationships
-
-Redis — Distributed Coordination
-
-Redis handles high-frequency coordination:
-
+Redis is used for high-frequency coordination data, including:
 scheduler:leader
-        │
-        └── Leader lease
+  └── Leader lease
 
 job:{id}:lock
-        │
-        └── Worker mutex
+  └── Worker mutex
 
 fencing:token:job:{id}
-        │
-        └── Monotonic fencing token
+  └── Monotonically increasing fencing token
 
 priority:queue
-        │
-        └── ZSET-based scheduling
+  └── Sorted-set scheduling queue
 
 heartbeat:{workerId}
-        │
-        └── Worker liveness TTL
-
----
-
-⚙️ Core System Design
-
-1. Distributed Locking
-
-Workers acquire a task-level distributed lock before executing a job.
-
+  └── Worker liveness key with TTL
+Reliability and Coordination
+TaskGrid uses multiple mechanisms because no single distributed-systems primitive addresses every failure mode.
+1. Distributed locking
+Before executing a job, a worker attempts to acquire a job-level Redis lock:
 SET job:{jobId}:lock {workerId} NX PX 30000
-
-Why?
-
-- "NX" ensures that only one worker can acquire the lock.
-- "PX 30000" gives the lock a 30-second lease.
-- Automatic expiration prevents permanent locks when a worker crashes.
-
-Lock Lifecycle
-
-Worker
-   │
-   ▼
-Acquire Redis Lock
-   │
-   ├── Failed ──► Another worker owns task
-   │
-   ▼
-Execute Job
-   │
-   ▼
-Validate Ownership
-   │
-   ▼
-Release Lock
-
----
-
-2. Atomic Lock Release
-
-A worker must never delete another worker's lock.
-
-TaskGrid uses an atomic Redis Lua script:
-
+- NX allows the lock to be created only when it does not already exist.
+- PX 30000 sets a 30-second lease.
+- The TTL allows the lock to expire if the owning worker crashes or stops renewing it.
+The lock provides exclusive ownership during the lease. It is not, by itself, a guarantee of exactly-once side effects; job handlers still need suitable idempotency where external effects are involved.
+2. Atomic lock release
+A worker must not delete a lock that has since been acquired by another worker. TaskGrid uses a Lua script to compare the stored owner with the requesting worker before deleting the key:
 if redis.call("get", KEYS[1]) == ARGV[1] then
     return redis.call("del", KEYS[1])
 else
     return 0
 end
-
-The script verifies:
-
-Current lock owner == Requesting worker
-
-before deleting the key.
-
-This prevents a delayed worker from accidentally deleting a lock that has already been acquired by a newer worker.
-
----
-
-🛡️ 3. Fencing Tokens
-
-A Redis TTL alone cannot completely solve the zombie worker problem.
-
-Consider:
-
-Worker A
-   │
-   ├── Acquires lock
-   │
-   ├── JVM pauses / network partition
-   │
-   ▼
-Lock expires
-
-Worker B
-   │
-   ├── Acquires new lock
-   ├── Gets newer fencing token
-   │
-   ▼
-Executes task
-
-Worker A may eventually wake up and attempt to write stale data.
-
-TaskGrid uses a monotonically increasing fencing token:
-
+The comparison and deletion execute atomically in Redis. This prevents a delayed worker from deleting a newer worker's lock.
+3. Fencing tokens
+A TTL-based lock cannot prevent a paused worker from resuming after its lease has expired. For example:
+Worker A                         Worker B
+   |                                |
+   | Acquires lock                  |
+   | Token: 41                      |
+   | Pauses / loses connectivity    |
+   |                                | Acquires new lock
+   | Lock expires                   | Token: 42
+   |                                | Executes job
+   | Resumes with stale token 41    |
+   |                                |
+   └──────── stale write rejected ──┘
+TaskGrid obtains monotonically increasing tokens using:
 INCR fencing:token:job:{jobId}
-
-Example:
-
-Worker A → Token 41
-Worker B → Token 42
-
-Database updates only accept the current or newer token:
-
+A newer owner receives a higher token. Persistent updates are guarded by the token so an older worker cannot overwrite state written by a newer owner. The project uses a conditional update pattern:
 UPDATE jobs
-SET
-    status = 'COMPLETED',
+SET status = 'COMPLETED',
     updated_at = NOW()
-WHERE
-    id = :jobId
-    AND fencing_token <= :myToken;
+WHERE id = :jobId
+  AND fencing_token <= :myToken;
+The database-side condition is important: fencing is effective only when the protected resource validates the token as part of the write.
+4. Leader election
+Only one scheduler instance should perform global scheduling responsibilities at a time. TaskGrid uses a Redis key named scheduler:leader with an expiration to represent the active leader lease.
 
-Therefore:
-
-Token 41 → stale
-Token 42 → current
-
-The stale worker's database update affects zero rows.
-
----
-
-👑 4. Dynamic Leader Election
-
-Only one scheduler instance should perform global scheduling responsibilities.
-
-TaskGrid uses a Redis-based leader lease:
-
-scheduler:leader
-
-with an expiration time.
-
-             Redis
-               │
-        scheduler:leader
-               │
-       ┌───────┴───────┐
-       │               │
-   Scheduler A     Scheduler B
-       │
-       └── Leader
-
-The active leader is responsible for:
-
-- Detecting missing worker heartbeats
+The leader is responsible for:
+- Detecting workers whose heartbeats have expired
 - Reclaiming orphaned tasks
 - Evaluating overdue scheduled jobs
-- Publishing priority tasks
+- Publishing eligible priority tasks
 - Performing catch-up dispatching
+If the active scheduler becomes unavailable and its lease expires, another scheduler can acquire leadership.
+5. Priority scheduling and starvation prevention
+TaskGrid uses Redis Sorted Sets (ZSET) to order jobs by scheduling score. Lower scores are consumed first with ZPOPMIN.
 
-If the leader fails and its lease expires, another scheduler can acquire leadership.
-
----
-
-🎯 5. Priority Scheduling
-
-TaskGrid uses Redis Sorted Sets ("ZSET") for priority scheduling.
-
-Conceptually:
-
-priority:queue
-
-┌───────────────────────────────┐
-│ Job A    Score = 10           │
-│ Job B    Score = 20           │
-│ Job C    Score = 35           │
-│ Job D    Score = 50           │
-└───────────────────────────────┘
-
-Lower scores can be consumed first using:
-
-ZPOPMIN
-
-Starvation Prevention
-
-A purely priority-based scheduler can starve low-priority jobs.
-
-TaskGrid therefore incorporates a dynamic wait-time bonus:
-
-Effective Priority
-    =
-Base Priority
-    -
-Wait-Time Bonus
-
-As a job waits longer, its effective scheduling score improves.
-
----
-
-🔁 6. Retry & Exponential Backoff
-
-Failed jobs do not immediately retry.
-
-TaskGrid uses exponential backoff with jitter:
-
+A purely priority-based queue can indefinitely delay lower-priority jobs. TaskGrid therefore incorporates a wait-time bonus:
+Effective Priority = Base Priority - Wait-Time Bonus
+As a job waits longer, its effective score improves, increasing its chance of being selected.
+6. Retry policy and exponential backoff
+Failed jobs are not retried immediately. TaskGrid uses exponential backoff with random jitter:
 Delay = BaseDelay × 2^attempt ± RandomJitter
-
-Example:
-
-Attempt 1 → 1s
-Attempt 2 → 2s
-Attempt 3 → 4s
-Attempt 4 → 8s
-Attempt 5 → 16s
-
-Jitter prevents multiple workers from retrying simultaneously and producing a thundering-herd effect against downstream services.
-
----
-
-☠️ 7. Dead Letter Queue
-
-After the configured retry limit is exhausted:
-
-FAILED
-   │
-   │ retries < maxRetries
-   ▼
-RETRY_PENDING
-   │
-   └──────────────► QUEUED
-                   
-FAILED
-   │
-   │ retries >= maxRetries
-   ▼
-DEAD_LETTER
-
-Dead-lettered jobs retain execution metadata such as:
-
+Illustrative retry progression:
+Attempt	Backoff delay
+1	1 second
+2	2 seconds
+3	4 seconds
+4	8 seconds
+5	16 seconds
+Jitter helps prevent many failed jobs from retrying at the same moment and creating a thundering-herd effect against a downstream dependency.
+7. Dead-letter queue
+When a job exhausts its configured retry limit, it transitions to DEAD_LETTER. The stored execution information includes:
 - Attempt count
-- Failure reason
-- Stack trace
+- Failure reason and stack trace
 - Timestamps
 - Worker information
 - Execution history
-
-Jobs can then be manually replayed through the REST API.
-
----
-
-❤️ 8. Worker Heartbeats & Self-Healing
-
+Dead-lettered jobs can be manually replayed through the REST API.
+8. Worker heartbeats and task recovery
 Workers periodically publish heartbeat keys:
-
 heartbeat:{workerId}
+The documented example configuration uses a 10-second heartbeat interval and a 30-second TTL. If a worker stops renewing its heartbeat, the scheduler can identify it as potentially unavailable and reclaim its orphaned tasks.
+```mermaid
+flowchart TD
+    A["Worker executes jobs"] --> B["Publish heartbeat"]
+    B --> C{"Heartbeat renewed?"}
+    C -->|Yes| B
+    C -->|No| D["Heartbeat TTL expires"]
+    D --> E["Leader detects unavailable worker"]
+    E --> F["Identify orphaned in-flight tasks"]
+    F --> G["Reclaim and requeue eligible tasks"]
+```
+The TTL allows some tolerance for temporary JVM pauses and transient scheduling delays.
+9. Dual-layer concurrency control
+TaskGrid combines two complementary mechanisms:
 
-Example configuration:
+Redis pessimistic lock
+- Controls worker ownership before execution.
+- Reduces the chance of multiple workers executing the same job concurrently.
+Hibernate optimistic locking
 
-Heartbeat interval = 10 seconds
-Heartbeat TTL      = 30 seconds
-
-If a worker stops renewing its heartbeat, the scheduler identifies it as potentially unavailable.
-
-Worker
-   │
-   ├── Heartbeat
-   ├── Heartbeat
-   ├── Heartbeat
-   │
-   X
-   │
-   ▼
-TTL expires
-   │
-   ▼
-Leader detects failure
-   │
-   ▼
-Reclaim orphaned tasks
-   │
-   ▼
-Requeue task
-
-The 30-second lease provides tolerance for temporary JVM pauses and transient scheduling delays.
-
----
-
-🔐 9. Dual-Layer Concurrency Control
-
-TaskGrid uses two complementary mechanisms.
-
-Layer 1 — Redis Pessimistic Lock
-
-Before execution
-       │
-       ▼
-Redis SETNX
-       │
-       ▼
-Exclusive worker ownership
-
-Layer 2 — Hibernate Optimistic Locking
-
-Persistent entities use:
-
+Persistent entities use a version field:
 @Version
 private Long version;
-
-This protects against concurrent database modifications.
-
-Together:
-
-Redis Lock
-    │
-    ▼
-Prevent duplicate execution
-    │
-    ▼
-Business Logic
-    │
-    ▼
-JPA @Version
-    │
-    ▼
-Protect persistent state
-
----
-
-🔄 Job State Machine
-
+Optimistic locking detects conflicting database updates. Together, the mechanisms address execution ownership and concurrent persistent-state modification at different layers.
+Job Lifecycle
+```mermaid
 stateDiagram-v2
-
     [*] --> SCHEDULED
     SCHEDULED --> QUEUED
-
     QUEUED --> RUNNING
-
     RUNNING --> COMPLETED
     RUNNING --> FAILED
-
     FAILED --> RETRY_PENDING: retries < maxRetries
     RETRY_PENDING --> QUEUED
-
     FAILED --> DEAD_LETTER: retries >= maxRetries
+    DEAD_LETTER --> QUEUED: Manual replay
+```
+State	Meaning
+SCHEDULED	Job has been accepted and is waiting for its schedule
+QUEUED	Job is ready for dispatch
+RUNNING	A worker is executing the job
+COMPLETED	Execution completed successfully
+FAILED	The current execution attempt failed
+RETRY_PENDING	Job is waiting for its next retry window
+DEAD_LETTER	Maximum retry count has been reached
+Architectural Trade-offs
+Consistency and availability
+TaskGrid prioritizes consistency for critical coordination operations. During certain Redis coordination failures or network partitions, dispatching can temporarily pause rather than proceed when worker ownership cannot be trusted.
 
-    DEAD_LETTER --> QUEUED: Manual Replay
-
-State Definitions
-
-State| Meaning
-"SCHEDULED"| Job has been accepted but is waiting for its schedule
-"QUEUED"| Job is ready for dispatch
-"RUNNING"| A worker is currently executing the job
-"COMPLETED"| Execution completed successfully
-"FAILED"| Current execution attempt failed
-"RETRY_PENDING"| Waiting for the next retry window
-"DEAD_LETTER"| Maximum retry count exceeded
-
----
-
-🧩 Architectural Trade-offs
-
-CAP Consideration
-
-TaskGrid prioritizes consistency for critical coordination operations.
-
-During certain Redis coordination failures or network partitions, dispatching can temporarily pause rather than allowing potentially conflicting execution.
-
-Consistency
-    ▲
-    │
-    │      TaskGrid
-    │        ●
-    │
-    └──────────────────► Availability
-
-The practical goal is to avoid duplicate execution of non-idempotent workloads when distributed coordination cannot be trusted.
-
----
-
-Redis Sentinel vs Redis Cluster
-
-TaskGrid uses Redis Sentinel for primary-replica monitoring and failover.
-
-This simplifies coordination operations involving:
-
-- Distributed locks
-- Leader leases
-- Global ZSET queues
+The objective is to avoid conflicting execution of non-idempotent workloads when distributed coordination is unavailable. This is a design choice with an availability trade-off, not a claim that the system provides universal exactly-once execution.
+Redis Sentinel vs. Redis Cluster
+TaskGrid uses Redis Sentinel for primary-replica monitoring and failover. This keeps the coordination model straightforward for operations involving:
+- Distributed locks and leader leases
+- Global sorted-set queues
 - Lua scripts
 - Multi-key coordination
+Redis Cluster can offer greater horizontal scalability, but its key-slot model introduces additional considerations for multi-key operations and scripts.
+Leader dispatcher vs. distributed polling
+With distributed polling, every worker may repeatedly query the database for eligible jobs. As the worker count grows, frequent polling can increase database I/O and row-lock pressure.
 
-Redis Cluster can provide greater horizontal scalability, but introduces key-slot and multi-key operation considerations.
-
----
-
-Leader Dispatcher vs Distributed Polling
-
-Distributed Polling
-
-Worker A ──► DB
-Worker B ──► DB
-Worker C ──► DB
-Worker D ──► DB
-
-Potential issue:
-
-High worker count
-       ↓
-High-frequency DB polling
-       ↓
-Row-lock / I/O pressure
-
-Leader Dispatcher
-
-              Leader
-             /  |  \
-            /   |   \
-         Worker Worker Worker
-
-The leader handles global scheduling decisions while workers focus primarily on execution.
-
----
-
-🧪 Testing & Verification
-
-TaskGrid includes integration testing using:
-
+TaskGrid instead uses a leader dispatcher for global scheduling decisions, allowing worker nodes to focus primarily on job execution.
+Testing and Observability
+Testing
+The project includes integration-testing support using:
 - JUnit 5
 - Testcontainers
 - PostgreSQL
 - Redis
-- "CountDownLatch"
-- "java.time.Clock"
+- CountDownLatch
+- java.time.Clock
+Recorded concurrency test scenario
 
-10,000-Concurrency Verification
+The README's recorded test scenario seeds 10,000 jobs and uses 50 concurrent execution threads.
+Test input / result	Recorded value
+Jobs submitted	10,000
+Concurrent threads	50
+Duplicate executions	0
+These figures describe the project's recorded test scenario. Re-run the test in the environment being evaluated before treating them as a reproducible benchmark.
 
-A concurrency stress test seeds:
+Deterministic time testing
 
-10,000 jobs
-       +
-50 concurrent execution threads
+TaskGrid abstracts time through java.time.Clock, allowing tests to simulate retry delays, backoff intervals, scheduling windows, and TTL-related scenarios without waiting for real-world time to pass.
+Metrics and monitoring
+The application exposes metrics through the following pipeline:
+```mermaid
+flowchart LR
+    App["API, Scheduler and Workers"]
+    Actuator["Spring Boot Actuator"]
+    Micrometer["Micrometer"]
+    Prometheus["Prometheus"]
+    Grafana["Grafana"]
 
-The execution path is synchronized to test distributed locking and duplicate-prevention behavior.
-
-Observed result:
-
-Jobs submitted       : 10,000
-Concurrent threads   : 50
-Duplicate executions : 0
-
-«These figures represent the project's recorded test scenario and should be reproduced before being treated as a benchmark for a new environment.»
-
----
-
-Deterministic Time Testing
-
-TaskGrid abstracts time using:
-
-java.time.Clock
-
-This makes it possible to simulate:
-
-- Retry delays
-- Backoff intervals
-- Scheduling windows
-- TTL-related scenarios
-
-without waiting for real-world time to pass.
-
----
-
-📊 Observability
-
-TaskGrid exposes application metrics using:
-
-Spring Boot Actuator
-        │
-        ▼
-    Micrometer
-        │
-        ▼
-    Prometheus
-        │
-        ▼
-     Grafana
-
-Example metrics:
-
+    App --> Actuator --> Micrometer --> Prometheus --> Grafana
+```
+Example application metrics:
 taskgrid.queue.depth
 taskgrid.jobs.completed
 taskgrid.jobs.failed
@@ -637,106 +305,38 @@ taskgrid.jobs.retried
 taskgrid.jobs.dead_lettered
 taskgrid.worker.active
 taskgrid.dispatch.latency
-
-Recorded latency targets from the project's test environment:
-
-Metric| Observed
-p50 Dispatch Latency| ~12 ms
-p95 Dispatch Latency| ~85 ms
-p99 Latency| ~280 ms
-
-These measurements are environment-dependent and are intended as project test observations rather than universal performance guarantees.
-
----
-
-🧰 Tech Stack
-
-Layer| Technology| Purpose
-Language| Java 17| Application development
-Framework| Spring Boot 3| Application framework
-Persistence| Spring Data JPA / Hibernate| ORM + optimistic locking
-Database| PostgreSQL| Durable job state
-Development DB| H2| Local/in-memory testing
-Coordination| Redis| Locks, queues, heartbeats, leader election
-Redis Scripting| Lua| Atomic lock operations
-Testing| JUnit 5| Unit and integration testing
-Integration Testing| Testcontainers| Real PostgreSQL + Redis containers
-API Docs| Swagger / OpenAPI| Interactive API documentation
-Metrics| Micrometer| Application metrics
-Monitoring| Spring Actuator| Health + metrics endpoints
-Visualization| Prometheus + Grafana| Monitoring dashboards
-Containerization| Docker| Application packaging
-Orchestration| Docker Compose| Local multi-container environment
-
----
-
-🌐 REST API Reference
-
-Method| Endpoint| Description
-"POST"| "/api/jobs"| Submit a new background job
-"GET"| "/api/jobs"| Retrieve paginated jobs
-"GET"| "/api/jobs/{jobId}"| Retrieve job status and metadata
-"POST"| "/api/jobs/{jobId}/retry"| Replay a dead-lettered job
-"GET"| "/api/jobs/{jobId}/events"| Retrieve execution history
-"GET"| "/api/dashboard"| Scheduler and worker metrics
-
----
-
-🚀 Getting Started
-
-Prerequisites
-
-Make sure the following are installed:
-
-Java 17+
-Maven 3.8+
-Docker
-Docker Compose
-
----
-
-1. Clone the Repository
-
-git clone https://github.com/kunal7216/TaskGrid--Distributed-Job-Scheduling-System.git
-
-cd TaskGrid--Distributed-Job-Scheduling-System
-
----
-
-2. Start with Docker Compose
-
-docker compose up --build
-
-This starts the required infrastructure and application containers defined by the project.
-
----
-
-3. Run with Spring Boot
-
-Alternatively:
-
-mvn clean spring-boot:run
-
----
-
-🔎 Local Endpoints
-
-Service| URL
-TaskGrid API| "http://localhost:8080"
-Swagger UI| "http://localhost:8080/swagger-ui.html"
-H2 Console| "http://localhost:8080/h2-console"
-Actuator Metrics| "http://localhost:8080/actuator/metrics"
-
-H2 JDBC URL
-
-jdbc:h2:mem:jobschedulerdb
-
----
-
-📮 Example Usage
-
-Submit a Job
-
+Recorded latency observations
+Metric	Recorded value
+Dispatch latency p50	~12 ms
+Dispatch latency p95	~85 ms
+Latency p99	~280 ms
+These are project test-environment observations, not universal performance guarantees. Results depend on hardware, deployment topology, workload, and test methodology.
+Technology Stack
+Layer	Technology	Responsibility
+Language	Java 17	Application development
+Framework	Spring Boot 3	Application framework
+Persistence	Spring Data JPA / Hibernate	ORM and optimistic locking
+Database	PostgreSQL	Durable job and execution state
+Development database	H2	Local / in-memory testing
+Coordination	Redis	Locks, queues, heartbeats, leader election
+Redis scripting	Lua	Atomic lock operations
+Testing	JUnit 5	Unit and integration tests
+Integration testing	Testcontainers	PostgreSQL and Redis test containers
+API documentation	Swagger / OpenAPI	Interactive API documentation
+Metrics	Micrometer	Application metrics
+Health and metrics	Spring Boot Actuator	Health and metrics endpoints
+Monitoring	Prometheus and Grafana	Metrics collection and dashboards
+Containerization	Docker	Application packaging
+Local orchestration	Docker Compose	Multi-container local environment
+API Reference
+Method	Endpoint	Description
+POST	/api/jobs	Submit a background job
+GET	/api/jobs	Retrieve paginated jobs
+GET	/api/jobs/{jobId}	Retrieve job status and metadata
+POST	/api/jobs/{jobId}/retry	Replay a dead-lettered job
+GET	/api/jobs/{jobId}/events	Retrieve execution history
+GET	/api/dashboard	Retrieve scheduler and worker metrics
+Submit a job
 curl -X POST http://localhost:8080/api/jobs \
   -H "Content-Type: application/json" \
   -d '{
@@ -745,205 +345,86 @@ curl -X POST http://localhost:8080/api/jobs \
     "priority": "CRITICAL",
     "maxRetries": 3
   }'
-
----
-
-Replay a Dead-Lettered Job
-
+Replay a dead-lettered job
 curl -X POST http://localhost:8080/api/jobs/1/retry
+Getting Started
+Prerequisites
+Install the following tools:
+- Java 17 or later
+- Maven 3.8 or later
+- Docker
+- Docker Compose
+1. Clone the repository
+git clone https://github.com/kunal7216/TaskGrid--Distributed-Job-Scheduling-System.git
+cd TaskGrid--Distributed-Job-Scheduling-System
+2. Start with Docker Compose
+docker compose up --build
+This starts the application and supporting infrastructure defined in the project's Docker Compose configuration.
+3. Run with Spring Boot
+Alternatively, run the application through Maven:
+mvn clean spring-boot:run
+Use the configuration appropriate to your local environment for PostgreSQL and Redis.
+Local endpoints
+Service	URL
+TaskGrid API	http://localhost:8080
+Swagger UI	http://localhost:8080/swagger-ui.html
+H2 Console	http://localhost:8080/h2-console
+Actuator metrics	http://localhost:8080/actuator/metrics
+H2 JDBC URL
+jdbc:h2:mem:jobschedulerdb
+Endpoint availability depends on the active application profile and configuration.
 
----
-
-🗺️ Scalability Roadmap
-
-Kafka Integration
-
-Replace the simulated event loop with Kafka-backed event streams and dedicated consumer groups.
-
-TaskGrid
-   │
-   ▼
-Kafka Topics
-   │
-   ├── Consumer Group A
-   ├── Consumer Group B
-   └── Consumer Group C
-
-Dynamic DAG Engine
-
-Add native workflow dependencies with:
-
-- DAG validation
-- Cycle detection
-- Topological sorting
-- Dependency-aware execution
-
-Cloud Auto-Scaling
-
-Use AWS CloudWatch metrics such as:
-
-taskgrid.queue.depth
-
-to dynamically scale worker capacity.
-
-Distributed Tracing
-
-Add OpenTelemetry instrumentation across:
-
-API
- │
- ├── Redis
- │
- ├── PostgreSQL
- │
- └── Worker Execution
-
----
-
-📈 Future Architecture
-
-flowchart LR
-
-    API["TaskGrid API"]
-
-    Kafka[("Apache Kafka")]
-
-    Scheduler["Scheduler Cluster"]
-
-    Redis[("Redis")]
-    DB[("PostgreSQL")]
-
-    Workers["Auto-Scaled Worker Cluster"]
-
-    OTEL["OpenTelemetry"]
-    Prom["Prometheus"]
-    Grafana["Grafana"]
-
-    API --> Kafka
-    Kafka --> Scheduler
-
-    Scheduler --> Redis
-    Scheduler --> DB
-
-    Scheduler --> Workers
-
-    Workers --> Redis
-    Workers --> DB
-
-    API --> OTEL
-    Scheduler --> OTEL
-    Workers --> OTEL
-
-    OTEL --> Prom
-    Prom --> Grafana
-
----
-
-📁 Project Structure
-
+Project Structure
+The repository is organized as a Maven / Spring Boot application. The following is a high-level view; expand the package paths to match the current source tree when navigating the repository.
 TaskGrid/
-│
 ├── src/
 │   ├── main/
 │   │   ├── java/
-│   │   │   └── ...
-│   │   │
 │   │   └── resources/
-│   │       ├── application.yml
-│   │       └── ...
-│   │
+│   │       └── application.yml
 │   └── test/
-│       └── ...
-│
 ├── docker/
-│   └── ...
-│
 ├── docker-compose.yml
 ├── pom.xml
 ├── README.md
 └── .gitignore
+Scalability Roadmap
+The following items are potential future extensions, not descriptions of the current implementation.
+Kafka-backed event streams
+Replace the simulated event loop with Kafka-backed event streams and dedicated consumer groups.
+```mermaid
+flowchart LR
+    TaskGrid["TaskGrid"]
+    Topics[("Kafka Topics")]
+    A["Consumer Group A"]
+    B["Consumer Group B"]
+    C["Consumer Group C"]
 
----
-
-🔒 Reliability Model
-
-TaskGrid combines multiple protection mechanisms instead of relying on a single distributed-systems primitive:
-
-                ┌───────────────────────┐
-                │   Job State Machine   │
-                └───────────┬───────────┘
-                            │
-                ┌───────────▼───────────┐
-                │    Leader Election    │
-                └───────────┬───────────┘
-                            │
-                ┌───────────▼───────────┐
-                │    Redis Job Lock     │
-                └───────────┬───────────┘
-                            │
-                ┌───────────▼───────────┐
-                │    Fencing Token      │
-                └───────────┬───────────┘
-                            │
-                ┌───────────▼───────────┐
-                │ Worker Execution      │
-                └───────────┬───────────┘
-                            │
-                ┌───────────▼───────────┐
-                │ JPA Optimistic Lock   │
-                └───────────┬───────────┘
-                            │
-                ┌───────────▼───────────┐
-                │ Retry / Backoff / DLQ │
-                └───────────────────────┘
-
-This layered design addresses different failure modes:
-
-Failure| Protection
-Duplicate worker execution| Redis mutex
-Worker crash| Lock TTL
-Incorrect lock deletion| Lua ownership check
-Zombie worker| Fencing token
-Scheduler failure| Leader lease
-Retry storm| Exponential backoff + jitter
-Permanent failure| DLQ
-Worker disappearance| Heartbeat monitoring
-Concurrent DB updates| JPA "@Version"
-Task starvation| Dynamic priority aging
-
----
-
-🎯 Design Goals
-
-TaskGrid is designed around four primary goals:
-
-1. Correctness
-
-Prevent duplicate or stale state transitions during concurrent execution.
-
-2. Fault Tolerance
-
-Recover from worker failures, scheduler failures, retries, and orphaned tasks.
-
-3. Scalability
-
-Move high-frequency coordination workloads to Redis while keeping durable state in PostgreSQL.
-
-4. Observability
-
-Expose execution history and operational metrics for debugging and production monitoring.
-
----
-
-👨‍💻 Author
-
+    TaskGrid --> Topics
+    Topics --> A
+    Topics --> B
+    Topics --> C
+```
+Dynamic DAG execution
+Add native workflow dependencies with:
+- DAG validation
+- Cycle detection
+- Topological sorting
+- Dependency-aware execution
+Cloud worker auto-scaling
+Use operational metrics such as taskgrid.queue.depth with cloud monitoring (for example, AWS CloudWatch) to scale worker capacity dynamically.
+Distributed tracing
+Add OpenTelemetry instrumentation across the API, Redis, PostgreSQL, scheduler, and worker execution paths.
+Design Goals
+Goal	What it means in TaskGrid
+Correctness	Guard against duplicate ownership and stale state transitions during concurrent execution
+Fault tolerance	Recover from worker and scheduler failures, retries, and orphaned tasks
+Scalability	Use Redis for high-frequency coordination while keeping durable state in PostgreSQL
+Observability	Expose execution history and operational metrics for debugging
+Author
 Kunal Kumar
-
-- GitHub: "@kunal7216" (https://github.com/kunal7216)
-- Repository: "TaskGrid — Distributed Job Scheduling System" (https://github.com/kunal7216/TaskGrid--Distributed-Job-Scheduling-System)
-
----
-
+- GitHub: @kunal7216
+- Repository: TaskGrid — Distributed Job Scheduling System
 <p align="center">
-  <strong>TaskGrid — Distributed Scheduling with Reliability, Coordination & Fault Tolerance.</strong>
+  <strong>TaskGrid — Distributed Scheduling with Reliability, Coordination, and Fault Tolerance.</strong>
 </p>
