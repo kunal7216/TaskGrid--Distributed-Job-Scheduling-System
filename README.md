@@ -1,10 +1,10 @@
 # TaskGrid — Distributed Job Scheduling System
 
-\<p align="center">   \<strong>A fault-tolerant distributed background job scheduling system built with Java, Spring Boot, Redis, and PostgreSQL.\</strong> \</p>
+<p align="center">   <strong>A fault-tolerant distributed background job scheduling system built with Java, Spring Boot, Redis, and PostgreSQL.</strong> </p>
 
-\<p align="center">   TaskGrid coordinates job execution across distributed worker nodes, providing reliable scheduling, concurrency control, automatic recovery, and observability. \</p>
+<p align="center">   TaskGrid coordinates job execution across distributed worker nodes, providing reliable scheduling, concurrency control, automatic recovery, and observability. </p>
 
-\<p align="center">   \<img src="[https://img.shields.io/badge/Java-17-orange?logo=openjdk](https://img.shields.io/badge/Java-17-orange?logo=openjdk)" alt="Java 17"/>   \<img src="[https://img.shields.io/badge/Spring%20Boot-3-brightgreen?logo=springboot](https://img.shields.io/badge/Spring%20Boot-3-brightgreen?logo=springboot)" alt="Spring Boot 3"/>   \<img src="[https://img.shields.io/badge/PostgreSQL-Database-336791?logo=postgresql](https://img.shields.io/badge/PostgreSQL-Database-336791?logo=postgresql)" alt="PostgreSQL"/>   \<img src="[https://img.shields.io/badge/Redis-Coordination-red?logo=redis](https://img.shields.io/badge/Redis-Coordination-red?logo=redis)" alt="Redis"/>   \<img src="[https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker](https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker)" alt="Docker"/>   \<img src="[https://img.shields.io/badge/Tests-JUnit%205-green?logo=junit5](https://img.shields.io/badge/Tests-JUnit%205-green?logo=junit5)" alt="JUnit 5"/> \</p>
+<p align="center">   \<img src="[https://img.shields.io/badge/Java-17-orange?logo=openjdk](https://img.shields.io/badge/Java-17-orange?logo=openjdk)" alt="Java 17"/>   \<img src="[https://img.shields.io/badge/Spring%20Boot-3-brightgreen?logo=springboot](https://img.shields.io/badge/Spring%20Boot-3-brightgreen?logo=springboot)" alt="Spring Boot 3"/>   \<img src="[https://img.shields.io/badge/PostgreSQL-Database-336791?logo=postgresql](https://img.shields.io/badge/PostgreSQL-Database-336791?logo=postgresql)" alt="PostgreSQL"/>   \<img src="[https://img.shields.io/badge/Redis-Coordination-red?logo=redis](https://img.shields.io/badge/Redis-Coordination-red?logo=redis)" alt="Redis"/>   \<img src="[https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker](https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker)" alt="Docker"/>   \<img src="[https://img.shields.io/badge/Tests-JUnit%205-green?logo=junit5](https://img.shields.io/badge/Tests-JUnit%205-green?logo=junit5)" alt="JUnit 5"/> \</p>
 
 ---
 
@@ -384,8 +384,8 @@ Potential areas for extending TaskGrid include:
 
 ---
 
-\<p align="center">
-&#x20; \<strong>TaskGrid\</strong>
-&#x20; \<br/>
+<p align="center">
+&#x20; <strong>TaskGrid</strong>
+&#x20; <br/>
 &#x20; Engineering reliable background execution through distributed coordination, concurrency control, and fault recovery.
-\</p>
+</p>
