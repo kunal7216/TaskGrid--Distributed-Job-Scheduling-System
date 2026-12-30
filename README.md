@@ -1,4 +1,5 @@
-TaskGrid — Distributed Job Scheduling System
+##TaskGrid — Distributed Job Scheduling System
+
 A fault-tolerant background job scheduling system built with Java 17, Spring Boot 3, Redis, and PostgreSQL. TaskGrid coordinates job execution across worker nodes and explores reliability challenges such as duplicate execution, worker failures, retries, and concurrent state updates.
 <p align="center">
   <img src="https://img.shields.io/badge/Java-17-orange?logo=openjdk" alt="Java 17"/>
